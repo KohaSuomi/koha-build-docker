@@ -1,0 +1,166 @@
+#!/bin/sh
+
+# build-release.sh - Rakentaa uuden Koha-Suomi julkaisuversion seuraavasti:
+#
+# - Luo "build_YYYYMMDD(_test)" branchin KOHA_MASTER_BRANCH muuttujan osoittamasta branchista
+# - Rebaseettaa paikalliset ksdev-branchit luodun branchin päälle aakkosjärjestyksessä
+# - Ajaa tietokantapäivitykset
+# - Päivittää DBIx skeemaluokat
+# - Noutaa viimeisimmät käännökset käännösreposta ja päivittää kielitemplatet
+#
+# Kaikki muutokset tehdään erillisessä build-hakemistossa /dev/shm:llä. Buildin aikana vanha
+# Kohan versio säilyy käytössä, kunnes uusi on kokonaan onnistuneesti tehty. Jos jokin kohta 
+# buildista epäonnistuu, uutta buildia ei oteta käyttöön, vaan jatketaan vanhalla toimivalla
+# versiolla. Yleensä tällaisessa tapauksessa keskeytynyt build jää /dev/shm:n alle, josta
+# buildin epäonnistumisen syytä voi selvitellä.
+# 
+# Muista siivota mahdollisetsi keskeytynyt build pois /dev/shm:ltä kun et tarvitse sitä enää,
+# koska se varaa muuten turhaan palvelimen keskusmuistia!
+
+startbuild=$(date +%s)
+
+die() {
+    echo "ERROR: $*";
+    test "$owd" && cd "$owd" 
+    exit 1
+}
+
+self="$(basename $0)"
+owd="$(pwd)"
+
+test "$KOHA_PATH" || die "KOHA_PATH is not defined."
+
+# feature branchit alkaa nimellä ksdev/
+ksprefix="^ksdev/"
+
+# uuden branchin nimi
+build="build_$(date +%Y%m%d)"
+test -n "$test" && build="${build}_test"
+
+echo "$self: Building to $KOHA_PATH"
+
+test "$KOHA_MASTER_BRANCH" || . /etc/environment
+test "$KOHA_MASTER_BRANCH" || die "KOHA_MASTER_BRANCH is not set."
+
+first_run=0
+
+# Tarkista, että KOHA_PATH on git-repositorio
+if ! test -d "$KOHA_PATH/.git"; then
+    echo "No repository yet... Cloning from $GITREPO"
+    git clone --depth 1 $GITREPO "$KOHA_PATH"
+    # Vaihda omistajuus käyttäjälle ja ryhmälle
+    echo "Setting ownership to ${USER_ID}:${GROUP_ID} for $KOHA_PATH"
+    chown -R ${USER_ID}:${GROUP_ID} "$KOHA_PATH" || die "Failed to set ownership for $KOHA_PATH."
+    first_run=1
+
+fi
+
+# Branchin tarkistus, ettei resetoida/hävitetä vahingossa feature-brancheja
+cd "$KOHA_PATH"
+
+IFS='
+'
+
+if test $KOHA_AUTO_FETCH -eq 1 2> /dev/null ; then
+    grep -q '\-prod\>' /etc/ks-lxc-role && die "NEVER SET KOHA_AUTO_FETCH IN PRODUCTION ENVIRONMENTS!"
+    echo "\n$self: Fetching remote branches"
+    cd "$KOHA_PATH"
+    for i in $(git ls-remote | sed 's/.*heads\///' | grep "$ksprefix"); do
+        echo "\n$self: fetching origin $i:$i"
+        git fetch origin $i:$i || die "Failed to fetch branch $i.";
+    done
+fi
+
+echo "\n$self: Checking out $KOHA_MASTER_BRANCH"
+git checkout "$KOHA_MASTER_BRANCH" || die "Cannot checkout branch $KOHA_MASTER_BRANCH."
+
+echo "\n$self: Starting build $build"
+git reset --hard "$KOHA_MASTER_BRANCH" || die "Failed to reset branch $KOHA_MASTER_BRANCH."
+git branch -D "$build" > /dev/null 2>&1
+git checkout -b "$build" || die "Cannot create branch $build."
+
+startnumber=0000
+
+for x in $(git for-each-ref refs/heads --format='%(refname)' | sed -e 's#^refs/heads/##g' | grep "$ksprefix" | sort -r); do
+    ordernumber=$(echo "$x" | cut -f 2 -d '-')
+    if test "$startnumber" != "$ordernumber"  ; then
+        startnumber=$ordernumber
+    else
+        die "ksdev/ks-"$ordernumber"... order number already exists!"
+    fi
+
+    if test "$test" = "test" || ! expr "$x" : ".*-test" > /dev/null 2>&1 ; then
+        echo "\n$self: Rebasing $x"
+        git rebase "$x" || die "Failed to rebase branch $x."
+    fi
+done
+
+# Ollaanko siellä missä pitäisi?
+test "$(git branch --show-current)" = "$build" || die "We are not in $build!"
+
+if [ "$first_run" -eq 1 ]; then
+    echo "\n$self: First run, installing dependencies"
+    yarn install || die "Failed to install yarn dependencies."
+fi
+
+# Ajetaan build-resources.PL, joka luo JS- ja CSS-tiedostot
+perl build-resources.PL || die "Failed to build resources."
+
+# # Päivitetään tietokanta ja rakennellaan vielä skeemaluokat uusiksi...
+if test $KOHA_BUILD_SCHEMAS -eq 1 2> /dev/null ; then
+    echo "\n$self: Building database schema classes"
+    test "$KOHA_CONF"  || die "No KOHA_CONF."
+    export PERL5LIB="$KOHA_PATH:$KOHA_PATH/lib"
+    # Replace hostname in KOHA_CONF with host.docker.internal
+    tmp_conf="${KOHA_CONF}.docker"
+    sed -e 's#<hostname>.*</hostname>#<hostname>host.docker.internal</hostname>#' "$KOHA_CONF" > "$tmp_conf" || die "Failed to update hostname in KOHA_CONF."
+    export KOHA_CONF="$tmp_conf"
+    echo "\n$self: Running updatedabase"
+    ./installer/data/mysql/updatedatabase.pl || die "Cannot update database."
+
+    echo "\n$self: Building schema classes"
+    ./misc/devel/update_dbix_class_files.pl --koha-conf $KOHA_CONF --path $KOHA_PATH || die "Cannot update dbix class files."
+fi
+
+# # Noudetaan viimeisimmät käännökset ja linkitetään ne
+# if test $KOHA_UPDATE_TRANSLATIONS -eq 1 2> /dev/null; then
+#     echo "\n$self: Pulling latest translations"
+#     cd $HOME/Koha-translations
+#     git pull
+    
+#     echo "\n$self: Linking translations repository po files"
+#     mkdir -p $BUILD_DIR/misc/translator/po || die "Could not create po directory for linked translations."
+#     cp -s --force $HOME/Koha-translations/po/* $BUILD_DIR/misc/translator/po
+# fi
+ 
+# # Vaihdetaan uuteen ja kiiltävään Koha-buildiin
+# echo "\n$self: Deploying new build ($build)"
+# mv "$BUILD_DIR" "$(dirname $KOHA_PATH)" || die "Failed to deploy new build."
+
+# # Hävitetään vanha .old
+# test -d "${KOHA_PATH}.old" && rm -rf "${KOHA_PATH}.old"
+# test -e "${KOHA_PATH}.old" && die "Could not remove ${KOHA_PATH}.old."
+
+# # Tästä alkaa käyttökatko Kohassa
+# echo "\n$self: Switching to new build"
+# startbreak=$(date +%s)
+# mv "$KOHA_PATH" "${KOHA_PATH}.old" || die "Failed to move old Koha directory aside."
+# mv "$(dirname $KOHA_PATH)/$(basename $BUILD_DIR)" "$KOHA_PATH" || die "Failed to move new build to $KOHA_PATH."
+# endbreak=$(date +%s)
+
+# # Päivitetään käännökset
+# if test $KOHA_UPDATE_TRANSLATIONS -eq 1 2> /dev/null; then
+#     export PERL5LIB="$KOHA_PATH:$KOHA_PATH/lib"
+#     cd $KOHA_PATH/misc/translator || die "Failed to switch to misc/translator"
+
+#     for templates in fi-FI sv-SE; do
+#         echo "\n$self: Updating $templates templates"
+#         ./translate install $templates || die "Failed translate install"
+#     done
+# fi
+
+endbuild=$(date +%s)
+
+echo "Done in $((endbuild - startbuild)) seconds."
+echo "\n$self: Build $build completed successfully."
+exit 0

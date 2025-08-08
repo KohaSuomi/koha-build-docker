@@ -1,0 +1,34 @@
+# Koha Build Docker
+
+This repository provides Docker configurations and scripts to build Koha-Suomi version of Koha, the open-source integrated library system, in a containerized environment.
+
+## Getting Started
+
+1. **Clone the repository:**
+    ```
+    git clone https://github.com/KohaSuomi/koha-build-docker.git
+    cd koha-build-docker
+    ```
+
+2. **Build and run desired version**
+    ```
+    docker-compose build build-24.05
+    ```
+    ```
+    docker-compose run --rm build-24.05
+    ```
+
+## Configuration
+
+- Add .env to replace some environment variables
+  * KOHA_AUTO_FETCH
+  * USER_ID
+  * GROUP_ID
+
+## Contributing
+
+Contributions are welcome! Please open issues or submit pull requests.
+
+## License
+
+This project is licensed under the MIT License.

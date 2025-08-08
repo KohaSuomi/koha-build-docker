@@ -1,0 +1,23 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && \
+    apt-get install -y curl gnupg && \
+    curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
+    apt-get install -y \
+        nodejs \
+        git build-essential perl cpanminus \
+        libxml2-dev libexpat1-dev libssl-dev zlib1g-dev libicu-dev \
+        locales sudo unzip make \
+        && rm -rf /var/lib/apt/lists/*
+
+RUN corepack enable && corepack prepare yarn@1.22.18 --activate
+
+RUN echo "en_US.UTF-8 UTF-8" > /etc/locale.gen && locale-gen
+
+RUN cpanm -n \
+        Modern::Perl \
+        ExtUtils::MakeMaker::Config
+
+WORKDIR /koha
+
+CMD ["/bin/bash"]

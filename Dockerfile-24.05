@@ -1,0 +1,31 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && \
+    apt-get install -y curl gnupg && \
+    curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y \
+        nodejs \
+        git build-essential perl cpanminus mysql-client \
+        libxml2-dev libexpat1-dev libssl-dev zlib1g-dev libicu-dev libyaz-dev libnet-z3950-zoom-perl \
+        libdbi-perl libdbix-class-schema-loader-perl libdbix-runsql-perl libdatetime-timezone-perl libsereal-encoder-perl libsereal-decoder-perl \
+        libjson-perl libstruct-compare-perl liblog-log4perl-perl libdatetime-format-mysql-perl libmarc-xml-perl libdbd-mysql-perl \
+        locales sudo unzip make \
+        && rm -rf /var/lib/apt/lists/*
+
+RUN corepack enable && corepack prepare yarn@1.22.18 --activate
+
+RUN echo "en_US.UTF-8 UTF-8" > /etc/locale.gen && locale-gen
+
+RUN cpanm -n \
+        Modern::Perl \
+        Struct::Diff \
+        Mojo::JSON
+        
+WORKDIR /koha-dev
+WORKDIR /koha
+# RUN git clone https://github.com/KohaSuomi/Koha-24.05.git .
+# ARG PERL5LIB=/koha:/koha/lib
+# RUN perl misc/devel/koha_perl_deps.pl -m -r -b > perl_deps.txt && \
+#         cpanm -n --notest --skip-satisfied --quiet --force $(cat perl_deps.txt) || true
+
+CMD ["/bin/bash"]

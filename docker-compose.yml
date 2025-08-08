@@ -1,0 +1,53 @@
+version: "3.8"
+services:
+  build-24.05:
+    build:
+      context: .
+      dockerfile: Dockerfile-24.05
+      args:
+      - KOHA_PATH=/home/jraisa/Koha
+    volumes:
+      - ./koha-24.05:/koha           # Your Koha source code, host(./koha-24.05) to container(/koha)
+      - ./build-release:/build-release
+      - /etc/gitconfig:/etc/gitconfig:ro   # Mount global git config (system-wide)
+      - ~/.gitconfig:/root/.gitconfig:ro   # Mount user git config (if needed)
+      - ${KOHA_CONF}:/koha-dev/koha-conf.xml:ro  # Mount Koha configuration file (if needed)
+    command: /bin/sh -c "/build-release"
+    environment:
+      - GITREPO=https://github.com/KohaSuomi/Koha-24.05.git
+      - KOHA_PATH=/koha
+      - KOHA_CONF=/koha-dev/koha-conf.xml
+      - HOME=/root
+      - BUILD_DIR=/koha
+      - KOHA_MASTER_BRANCH=ks24
+      - KOHA_AUTO_FETCH=0
+      - GIT_SAFE_DIRECTORY=/koha
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - KOHA_BUILD_SCHEMAS=1
+      - DB_HOST=host.docker.internal
+      - MYSQL_HOST=host.docker.internal
+    extra_hosts:
+     - "host.docker.internal:host-gateway"  # Allows the container to access the host's services
+    tty: true
+  build-25.xx:
+    build: 
+      context: .
+      dockerfile: Dockerfile-25.xx
+    volumes:
+      - ./koha-25.xx:/koha           # Your Koha source code, host(./koha-25.xx) to container(/koha)
+      - ./build-release:/build-release
+      - /etc/gitconfig:/etc/gitconfig:ro   # Mount global git config (system-wide)
+      - ~/.gitconfig:/root/.gitconfig:ro   # Mount user git config (if needed)
+    command: /bin/sh -c "/build-release"
+    environment:
+      - GITREPO=https://github.com/KohaSuomi/Koha-25x.git
+      - KOHA_PATH=/koha
+      - HOME=/root
+      - KOHA_MASTER_BRANCH=ks25
+      - KOHA_AUTO_FETCH=${KOHA_AUTO_FETCH:-0}
+      - GIT_SAFE_DIRECTORY=/koha
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - KOHA_BUILD_SCHEMAS=${KOHA_BUILD_SCHEMAS:-0}
+    tty: true
