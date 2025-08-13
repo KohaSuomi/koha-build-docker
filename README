@@ -20,10 +20,26 @@ This repository provides Docker configurations and scripts to build Koha-Suomi v
 
 ## Configuration
 
-- Add .env to replace some environment variables
-  * KOHA_AUTO_FETCH
-  * USER_ID
-  * GROUP_ID
+- Add /etc/environment variables or .env file. The system variables are used over .env
+  * KOHA_AUTO_FETCH (default 0)
+  * USER_ID (default 1000)
+  * GROUP_ID (default 1000)
+  * KOHA_BUILD_SCHEMAS (default 0)
+  * KOHA_DB_24xx
+  * KOHA_DB_25xx
+
+- Schema build needs MariaDB bind-address to be commented
+ - sudo vim /etc/mysql/mariadb.conf.d/50-server.cnf
+
+
+## Prepare for upgrade
+
+- Fetch source's branches from Github on build with KOHA_AUTO_FETCH
+
+    ```
+    ./prepare-upgrade --source-repo-dir /path/to/source --target-repo-dir /path/to/target
+    ```
+
 
 ## Contributing
 

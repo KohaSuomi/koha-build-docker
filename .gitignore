@@ -1,3 +1,4 @@
 .env
-koha-25.xx
-koha-24.05
+koha-25.xx/*
+koha-24.05/*
+patches/*

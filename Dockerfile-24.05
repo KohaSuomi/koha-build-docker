@@ -23,9 +23,5 @@ RUN cpanm -n \
         
 WORKDIR /koha-dev
 WORKDIR /koha
-# RUN git clone https://github.com/KohaSuomi/Koha-24.05.git .
-# ARG PERL5LIB=/koha:/koha/lib
-# RUN perl misc/devel/koha_perl_deps.pl -m -r -b > perl_deps.txt && \
-#         cpanm -n --notest --skip-satisfied --quiet --force $(cat perl_deps.txt) || true
 
 CMD ["/bin/bash"]

@@ -47,7 +47,7 @@ first_run=0
 # Tarkista, että KOHA_PATH on git-repositorio
 if ! test -d "$KOHA_PATH/.git"; then
     echo "No repository yet... Cloning from $GITREPO"
-    git clone --depth 1 $GITREPO "$KOHA_PATH"
+    git clone $GITREPO "$KOHA_PATH"
     # Vaihda omistajuus käyttäjälle ja ryhmälle
     echo "Setting ownership to ${USER_ID}:${GROUP_ID} for $KOHA_PATH"
     chown -R ${USER_ID}:${GROUP_ID} "$KOHA_PATH" || die "Failed to set ownership for $KOHA_PATH."
@@ -60,7 +60,7 @@ cd "$KOHA_PATH"
 
 IFS='
 '
-
+echo "$KOHA_AUTO_FETCH"
 if test $KOHA_AUTO_FETCH -eq 1 2> /dev/null ; then
     grep -q '\-prod\>' /etc/ks-lxc-role && die "NEVER SET KOHA_AUTO_FETCH IN PRODUCTION ENVIRONMENTS!"
     echo "\n$self: Fetching remote branches"
@@ -110,10 +110,12 @@ perl build-resources.PL || die "Failed to build resources."
 if test $KOHA_BUILD_SCHEMAS -eq 1 2> /dev/null ; then
     echo "\n$self: Building database schema classes"
     test "$KOHA_CONF"  || die "No KOHA_CONF."
+    test "$KOHA_DB_NAME" || die "No KOHA_DB_NAME."
     export PERL5LIB="$KOHA_PATH:$KOHA_PATH/lib"
     # Replace hostname in KOHA_CONF with host.docker.internal
     tmp_conf="${KOHA_CONF}.docker"
     sed -e 's#<hostname>.*</hostname>#<hostname>host.docker.internal</hostname>#' "$KOHA_CONF" > "$tmp_conf" || die "Failed to update hostname in KOHA_CONF."
+    sed -e 's#<database>.*</database>#<database>${KOHA_DB_NAME}</database>#' "$KOHA_CONF" > "$tmp_conf" || die "Failed to update database in KOHA_CONF."
     export KOHA_CONF="$tmp_conf"
     echo "\n$self: Running updatedabase"
     ./installer/data/mysql/updatedatabase.pl || die "Cannot update database."

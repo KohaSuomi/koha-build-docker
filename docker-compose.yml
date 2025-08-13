@@ -4,8 +4,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile-24.05
-      args:
-      - KOHA_PATH=/home/jraisa/Koha
     volumes:
       - ./koha-24.05:/koha           # Your Koha source code, host(./koha-24.05) to container(/koha)
       - ./build-release:/build-release
@@ -20,13 +18,14 @@ services:
       - HOME=/root
       - BUILD_DIR=/koha
       - KOHA_MASTER_BRANCH=ks24
-      - KOHA_AUTO_FETCH=0
+      - KOHA_AUTO_FETCH=${KOHA_AUTO_FETCH:-0}
       - GIT_SAFE_DIRECTORY=/koha
       - USER_ID=${USER_ID:-1000}
       - GROUP_ID=${GROUP_ID:-1000}
-      - KOHA_BUILD_SCHEMAS=1
+      - KOHA_BUILD_SCHEMAS=${KOHA_BUILD_SCHEMAS:-0}
       - DB_HOST=host.docker.internal
       - MYSQL_HOST=host.docker.internal
+      - KOHA_DB_NAME=${KOHA_DB_24xx}
     extra_hosts:
      - "host.docker.internal:host-gateway"  # Allows the container to access the host's services
     tty: true
@@ -50,4 +49,7 @@ services:
       - USER_ID=${USER_ID:-1000}
       - GROUP_ID=${GROUP_ID:-1000}
       - KOHA_BUILD_SCHEMAS=${KOHA_BUILD_SCHEMAS:-0}
+      - KOHA_DB_NAME=${KOHA_DB_25xx}
+    extra_hosts:
+     - "host.docker.internal:host-gateway"  # Allows the container to access the host's services
     tty: true

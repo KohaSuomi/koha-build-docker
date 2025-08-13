@@ -3,10 +3,12 @@ FROM ubuntu:22.04
 RUN apt-get update && \
     apt-get install -y curl gnupg && \
     curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
-    apt-get install -y \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y \
         nodejs \
-        git build-essential perl cpanminus \
-        libxml2-dev libexpat1-dev libssl-dev zlib1g-dev libicu-dev \
+        git build-essential perl cpanminus mysql-client \
+        libxml2-dev libexpat1-dev libssl-dev zlib1g-dev libicu-dev libyaz-dev libnet-z3950-zoom-perl \
+        libdbi-perl libdbix-class-schema-loader-perl libdbix-runsql-perl libdatetime-timezone-perl libsereal-encoder-perl libsereal-decoder-perl \
+        libjson-perl libstruct-compare-perl liblog-log4perl-perl libdatetime-format-mysql-perl libmarc-xml-perl libdbd-mysql-perl \
         locales sudo unzip make \
         && rm -rf /var/lib/apt/lists/*
 
@@ -16,8 +18,10 @@ RUN echo "en_US.UTF-8 UTF-8" > /etc/locale.gen && locale-gen
 
 RUN cpanm -n \
         Modern::Perl \
-        ExtUtils::MakeMaker::Config
-
+        Struct::Diff \
+        Mojo::JSON
+        
+WORKDIR /koha-dev
 WORKDIR /koha
 
 CMD ["/bin/bash"]
