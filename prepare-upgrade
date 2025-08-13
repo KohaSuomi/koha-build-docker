@@ -1,0 +1,154 @@
+#!/bin/bash
+
+show_help() {
+    echo "Usage: $(basename "$0") [OPTIONS] <source_repo_dir> <target_repo_dir>"
+    echo
+    echo "Options:"
+    echo "  --source-repo-dir <dir>   Source git repository directory"
+    echo "  --target-repo-dir <dir>   Target git repository directory"
+    echo "  -h, --help                Show this help message and exit"
+    echo
+    echo "Example: $(basename "$0") --source-repo-dir /path/to/source --target-repo-dir /path/to/target"
+}
+
+# Parse options
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --source-repo-dir)
+            SOURCE_REPO_DIR="$2"
+            shift 2
+        ;;
+        --target-repo-dir)
+            REPO_DIR="$2"
+            shift 2
+            ;;
+        -h|--help)
+            show_help
+            exit 0
+            ;;
+        -*)
+            echo "Unknown option: $1"
+            exit 1
+            ;;
+        *)
+            # Positional arguments fallback (in correct order: source_repo_dir, patches_dir, git_repo_dir)
+            if [[ -z "$SOURCE_REPO_DIR" ]]; then
+                SOURCE_REPO_DIR="$1"
+            elif [[ -z "$REPO_DIR" ]]; then
+                REPO_DIR="$1"
+            fi
+            shift
+            ;;
+    esac
+done
+
+if [[ -z "$REPO_DIR" || -z "$SOURCE_REPO_DIR" ]]; then
+    show_help
+    exit 1
+fi
+
+if [[ ! -d "$REPO_DIR/.git" ]]; then
+    echo "Target Git repository not found: $REPO_DIR"
+    exit 3
+fi
+
+if [[ ! -d "$SOURCE_REPO_DIR/.git" ]]; then
+    echo "Source Git repository not found: $SOURCE_REPO_DIR"
+    exit 4
+fi
+
+
+PATCHES_DIR="$(readlink -f "$(dirname "$0")/patches")"
+
+if [[ ! -d "$PATCHES_DIR" ]]; then
+    echo "Patches directory not found: $PATCHES_DIR"
+    mkdir -p "$PATCHES_DIR"
+    echo "Created patches directory: $PATCHES_DIR"
+fi
+
+set -e
+branch_patch_dir="$PATCHES_DIR"
+# Loop through all remote branches in SOURCE_REPO_DIR and create patches for each
+for branch in $(git -C "$SOURCE_REPO_DIR" for-each-ref --format='%(refname:short)' refs/heads/ | grep '^ksdev'); do
+    branch_name="$branch"
+    branch_patch_dir="$PATCHES_DIR/$branch_name"
+    mkdir -p "$branch_patch_dir"
+    # Only take commits in $branch that are not in ks24
+    git -C "$SOURCE_REPO_DIR" format-patch "ks24..$branch" -o "$branch_patch_dir" || { echo "Failed to create patches for $branch"; exit 6; }
+done
+
+cd "$REPO_DIR"
+
+echo "Comparing patches in $branch_patch_dir to git history in $REPO_DIR"
+echo
+found=0
+not_found=0
+declare -a missing_bugs=()
+for branch_dir in "$PATCHES_DIR"/ksdev/*/; do
+    [[ -d "$branch_dir" ]] || continue
+    for patch in "$branch_dir"/*.patch; do
+        [[ -e "$patch" ]] || continue
+        # Extract commit subject from patch
+        subject=$(grep -m1 "^Subject:" "$patch" | sed 's/^Subject: //;s/\[PATCH[^\]]*\] *//')
+        if [[ -z "$subject" ]]; then
+            echo "Could not extract subject from $patch"
+            continue
+        fi
+        bug_id=$(echo "$subject" | grep -oE 'Bug [0-9]+:' | awk '{print $2}' | tr -d ':')
+        if [[ -n "$bug_id" ]]; then
+            if git log --format='%s' | grep -E "Bug $bug_id:" -q; then
+                echo "BUG MATCH: Found commit with Bug $bug_id:"
+                found=$((found + 1))
+            else
+                echo "BUG MISSING: No commit with Bug $bug_id:"
+                not_found=$((not_found + 1))
+                # Only add to missing_bugs if not already present
+                rel_branch_dir="ksdev/$(basename "$branch_dir")"
+                if [[ ! " ${missing_bugs[@]} " =~ " $rel_branch_dir " ]]; then
+                    missing_bugs+=("$rel_branch_dir")
+                fi
+            fi
+        else
+            echo "No Bug ID found in subject: $subject"
+            not_found=$((not_found + 1))
+            # Only add to missing_bugs if not already present
+            rel_branch_dir="ksdev/$(basename "$branch_dir")"
+            if [[ ! " ${missing_bugs[@]} " =~ " $rel_branch_dir " ]]; then
+                missing_bugs+=("$rel_branch_dir")
+            fi
+        fi
+    done
+done
+
+echo "Summary:"
+echo "Found: $found"
+echo "Not Found: $not_found"
+echo "Add these branches to the $REPO_DIR:"
+for branch in "${missing_bugs[@]}"; do
+    echo "$branch"
+done
+branches_count=${#missing_bugs[@]}
+echo "Branches to add: $branches_count"
+# Optionally create GitHub issues for missing branches
+# Requires: gh CLI (https://cli.github.com/) and authentication
+
+read -p "Do you want to create GitHub issues for missing branches? (y/N): " create_issues
+if [[ "$create_issues" =~ ^[Yy]$ ]]; then
+    if [[ -z "$GH_TOKEN" ]]; then
+        echo "Please set GH_TOKEN environment variable with your GitHub personal access token."
+        exit 7
+    fi
+    cd "$REPO_DIR"
+    repo="$(git remote get-url origin | sed 's/\.git$//')"
+    for branch in "${missing_bugs[@]}"; do
+        title="Kehityshaara: $branch"
+        # Check if an open issue with this title already exists
+        if gh issue list --repo "$repo" --state open --search "$title" | grep -q "$title"; then
+            echo "Issue already exists for: $title"
+            continue
+        fi
+        body="Tarkistetaan ja tuodaan tarvittaessa"
+        echo "Creating GitHub issue: $title"
+        gh issue create --repo "$repo" --title "$title" --body "$body" || echo "Failed to create issue for $branch"
+    done
+fi
