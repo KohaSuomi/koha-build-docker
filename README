@@ -28,13 +28,15 @@ This repository provides Docker configurations and scripts to build Koha-Suomi v
   * KOHA_DB_24xx
   * KOHA_DB_25xx
 
-- Schema build needs MariaDB bind-address to be commented
+- Schema build needs MariaDB bind-address to be commented and grant privileges for container
  - sudo vim /etc/mysql/mariadb.conf.d/50-server.cnf
+ - GRANT ALL PRIVILEGES ON <db>.* TO 'youruser'@'host.docker.internal' IDENTIFIED BY 'yourpass';
+ FLUSH PRIVILEGES;
 
 
 ## Prepare for upgrade
 
-- Fetch source's branches from Github on build with KOHA_AUTO_FETCH
+- Getting 'ksdev' branches from source repo and comparing the commits to target repo
 
     ```
     ./prepare-upgrade --source-repo-dir /path/to/source --target-repo-dir /path/to/target
