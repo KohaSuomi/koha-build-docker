@@ -5,15 +5,18 @@ This repository provides Docker configurations and scripts to build Koha-Suomi v
 ## Getting Started
 
 1. **Clone the repository:**
+
     ```
     git clone https://github.com/KohaSuomi/koha-build-docker.git
     cd koha-build-docker
     ```
 
 2. **Build and run desired version**
+
     ```
     docker-compose build build-24.05
     ```
+
     ```
     docker-compose run --rm build-24.05
     ```
