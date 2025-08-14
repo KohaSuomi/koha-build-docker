@@ -132,23 +132,23 @@ echo "Branches to add: $branches_count"
 # Optionally create GitHub issues for missing branches
 # Requires: gh CLI (https://cli.github.com/) and authentication
 
-read -p "Do you want to create GitHub issues for missing branches? (y/N): " create_issues
-if [[ "$create_issues" =~ ^[Yy]$ ]]; then
-    if [[ -z "$GH_TOKEN" ]]; then
-        echo "Please set GH_TOKEN environment variable with your GitHub personal access token."
-        exit 7
-    fi
-    cd "$REPO_DIR"
-    repo="$(git remote get-url origin | sed 's/\.git$//')"
-    for branch in "${missing_bugs[@]}"; do
-        title="Kehityshaara: $branch"
-        # Check if an open issue with this title already exists
-        if gh issue list --repo "$repo" --state open --search "$title" | grep -q "$title"; then
-            echo "Issue already exists for: $title"
-            continue
-        fi
-        body="Tarkistetaan ja tuodaan tarvittaessa"
-        echo "Creating GitHub issue: $title"
-        gh issue create --repo "$repo" --title "$title" --body "$body" || echo "Failed to create issue for $branch"
-    done
-fi
+# read -p "Do you want to create GitHub issues for missing branches? (y/N): " create_issues
+# if [[ "$create_issues" =~ ^[Yy]$ ]]; then
+#     if [[ -z "$GH_TOKEN" ]]; then
+#         echo "Please set GH_TOKEN environment variable with your GitHub personal access token."
+#         exit 7
+#     fi
+#     cd "$REPO_DIR"
+#     repo="$(git remote get-url origin | sed 's/\.git$//')"
+#     for branch in "${missing_bugs[@]}"; do
+#         title="Kehityshaara: $branch"
+#         # Check if an open issue with this title already exists
+#         if gh issue list --repo "$repo" --state open --search "$title" | grep -q "$title"; then
+#             echo "Issue already exists for: $title"
+#             continue
+#         fi
+#         body="Tarkistetaan ja tuodaan tarvittaessa"
+#         echo "Creating GitHub issue: $title"
+#         gh issue create --repo "$repo" --title "$title" --body "$body" || echo "Failed to create issue for $branch"
+#     done
+# fi
